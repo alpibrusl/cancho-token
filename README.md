@@ -12,7 +12,7 @@ an agent with one. Both read the format from here, so neither depends on the oth
   its own range of kinds, `token.decode(tk, lo, hi)`, then asks `chain_ok`, `expired`, `principal_denied`,
   `scope_denied` and `effect_denied`.
 - **The tests**: tokens signed by Python's `cryptography`, which shares nothing with the code, each verdict written by
-  hand ([`tools/gen_cases.py`](tools/gen_cases.py)). Each of the 40 mutants of `src/token.cho` makes a test fail.
+  hand ([`tools/gen_cases.py`](tools/gen_cases.py)). Each of the 41 mutants of `src/token.cho` makes a test fail.
 - **Why it is its own package**: [`docs/design.md`](docs/design.md).
 
 ## Using it

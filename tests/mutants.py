@@ -22,6 +22,8 @@ MUTANTS = [
     ("the block domain differs", 'var m = put(msg, 0, "cancho-db/token-block/v1");', 'var m = put(msg, 0, "cancho-db/token-block/v2");'),
     ("the chain never moves to next_key", "            put(key, 0, tk[pe..pe + 32]);\n", ""),
     ("no signature checked", "if ed25519.verify(key, msg, tk[pe + 32..pe + 96]) != 1 {", "if false {"),
+    # the last key, which a holder proves it has
+    ("the first block's next_key taken for the last", "    while i < n - 1 {\n        at = payload_end(tk, at) + tail();", "    while i < 0 {\n        at = payload_end(tk, at) + tail();"),
     # ids
     ("the id leaves out the block count", "head[4] = byte_of(k % 256);", "head[4] = byte_of(1);"),
     ("the id leaves out the domain", '        crypto.sha256_update(sha, "cancho-db/token/v1");\n', ""),
