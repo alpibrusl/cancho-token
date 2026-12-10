@@ -1,0 +1,7 @@
+# cancho-token's project file. The compiler these sources are written for is the one CI builds (CANCHO_REV in
+# .github/workflows/ci.yml; one is checked against the other there). The package is one file, src/token.cho, module `token`;
+# it uses only `std`.
+
+[package]
+name = "cancho-token"
+cancho = "1506cec8bc353dadb62c6bc29dd1aa0bf9ab831d"

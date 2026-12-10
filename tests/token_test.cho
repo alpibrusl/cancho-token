@@ -1,0 +1,150 @@
+import std.test;
+import std.bytes;
+import token;
+import token_cases;
+
+// src/token.cho against tests/token_cases.cho, which tools/gen_cases.py writes: the verdicts were written by hand there,
+// and the tokens signed by code that shares nothing with src/.
+
+fn hexval(c: int) -> [] int {
+    if c >= '0' && c <= '9' {
+        return c - '0';
+    }
+    if c >= 'a' && c <= 'f' {
+        return c - 'a' + 10;
+    }
+    return 0 - 1;
+}
+
+// Hex text into bytes: how many, or -1.
+fn unhex[&t, &o](text: &t [byte], out: &!o [byte]) -> [] int {
+    if len(text) % 2 != 0 {
+        return 0 - 1;
+    }
+    var i = 0;
+    while i < len(text) / 2 {
+        let hi = hexval(int_of(text[2 * i]));
+        let lo = hexval(int_of(text[2 * i + 1]));
+        if hi < 0 || lo < 0 {
+            return 0 - 1;
+        }
+        out[i] = byte_of(hi * 16 + lo);
+        i = i + 1;
+    }
+    return len(text) / 2;
+}
+
+// Whether `got` is the bytes the hex text `want` spells.
+fn same_hex[&g, &w](got: &g [byte], want: &w [byte]) -> [] bool {
+    var same = false;
+    region r {
+        let buf = alloc_slice[r](len(want) / 2 + 1, byte_of(0));
+        let n = unhex(want, buf);
+        same = n >= 0 && bytes.equal(got, buf[0..n]);
+    }
+    return same;
+}
+
+fn bit(b: bool) -> [] int {
+    if b {
+        return 1;
+    }
+    return 0;
+}
+
+fn test_decode_and_chain() -> [] int {
+    region r {
+        let root = alloc_slice[r](32, byte_of(0));
+        test.assert_eq(unhex(token_cases.root_hex(), root), 32);
+        var i = 0;
+        while i < token_cases.n_tokens() {
+            let hex = token_cases.token_hex(i);
+            let tk = alloc_slice[r](len(hex) / 2 + 1, byte_of(0));
+            let n = unhex(hex, tk);
+            test.assert(n >= 0);
+            let ok = token.decode(tk[0..n], token_cases.token_lo(i), token_cases.token_hi(i));
+            test.assert_eq(bit(ok), token_cases.token_decodes(i));
+            if ok {
+                let chain = token.chain_ok(tk[0..n], root);
+                test.assert_eq(bit(chain), token_cases.token_chain(i));
+                test.assert_eq(token.blocks(tk[0..n]), token_cases.token_blocks(i));
+                let id = alloc_slice[r](32, byte_of(0));
+                token.prefix_id(tk[0..n], token.blocks(tk[0..n]), id);
+                test.assert(same_hex(id, token_cases.token_id_hex(i)));
+                token.prefix_id(tk[0..n], 1, id);
+                test.assert(same_hex(id, token_cases.token_id1_hex(i)));
+                let k = token.last_next_key(tk[0..n]);
+                test.assert(same_hex(tk[k..k + 32], token_cases.token_last_key_hex(i)));
+            }
+            i = i + 1;
+        }
+    }
+    return 0;
+}
+
+fn flag(b: bool) -> [] int {
+    if b {
+        return '1';
+    }
+    return '0';
+}
+
+fn test_what_a_block_denies() -> [] int {
+    var i = 0;
+    while i < token_cases.n_queries() {
+        region r {
+            let hex = token_cases.token_hex(token_cases.query_token(i));
+            let tk = alloc_slice[r](len(hex) / 2 + 1, byte_of(0));
+            let n = unhex(hex, tk);
+            test.assert(token.decode(tk[0..n], 0, 255));
+            let ph = token_cases.query_principal_hex(i);
+            let principal = alloc_slice[r](32, byte_of(0));
+            test.assert_eq(unhex(ph, principal), 32);
+            let sh = token_cases.query_scope_hex(i);
+            let scope = alloc_slice[r](len(sh) / 2 + 1, byte_of(0));
+            let sn = unhex(sh, scope);
+            let eh = token_cases.query_effects_hex(i);
+            let effects = alloc_slice[r](len(eh) / 2 + 1, byte_of(0));
+            let en = unhex(eh, effects);
+            test.assert(en >= 0 && sn >= 0);
+            let want = token_cases.query_verdict(i);
+            let th = token_cases.query_time_hi(i);
+            let tl = token_cases.query_time_lo(i);
+            test.assert_eq(flag(token.expired(tk[0..n], th, tl)), int_of(want[0]));
+            test.assert_eq(flag(token.principal_denied(tk[0..n], principal)), int_of(want[1]));
+            test.assert_eq(flag(token.scope_denied(tk[0..n], scope[0..sn])), int_of(want[2]));
+            let denied = token.effect_denied(tk[0..n], effects[0..en], 0, token_cases.query_effects_count(i));
+            test.assert_eq(flag(denied), int_of(want[3]));
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn test_the_principal_a_token_names() -> [] int {
+    var i = 0;
+    while i < token_cases.n_names() {
+        region r {
+            let hex = token_cases.token_hex(token_cases.name_token(i));
+            let tk = alloc_slice[r](len(hex) / 2 + 1, byte_of(0));
+            let n = unhex(hex, tk);
+            test.assert(token.decode(tk[0..n], 0, 255));
+            let out = alloc_slice[r](32, byte_of(0));
+            test.assert_eq(token.principal_of(tk[0..n], out), token_cases.name_answer(i));
+            if token_cases.name_answer(i) == 0 {
+                test.assert(same_hex(out, token_cases.name_hex(i)));
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn test_cmp64() -> [] int {
+    test.assert_eq(token.cmp64(1, 0, 0, 4294967295), 1);
+    test.assert_eq(token.cmp64(0, 4294967295, 1, 0), 0 - 1);
+    test.assert_eq(token.cmp64(7, 3, 7, 3), 0);
+    test.assert_eq(token.cmp64(7, 4, 7, 3), 1);
+    test.assert_eq(token.cmp64(7, 2, 7, 3), 0 - 1);
+    return 0;
+}
