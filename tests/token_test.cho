@@ -148,3 +148,81 @@ fn test_cmp64() -> [] int {
     test.assert_eq(token.cmp64(7, 2, 7, 3), 0 - 1);
     return 0;
 }
+
+fn test_making_a_block() -> [] int {
+    var i = 0;
+    while i < token_cases.n_appends() {
+        region r {
+            let ph = token_cases.append_prefix_hex(i);
+            let prefix = alloc_slice[r](len(ph) / 2 + 1, byte_of(0));
+            let pn = unhex(ph, prefix);
+            let lh = token_cases.append_payload_hex(i);
+            let pl = alloc_slice[r](len(lh) / 2 + 1, byte_of(0));
+            let ln = unhex(lh, pl);
+            let nh = token_cases.append_next_hex(i);
+            let next = alloc_slice[r](len(nh) / 2 + 1, byte_of(0));
+            let nn = unhex(nh, next);
+            let seed = alloc_slice[r](32, byte_of(0));
+            test.assert_eq(unhex(token_cases.append_seed_hex(i), seed), 32);
+            test.assert(pn >= 0 && ln >= 0 && nn >= 0);
+            let out = alloc_slice[r](pn + ln + 200, byte_of(0));
+            let got = token.append(prefix[0..pn], pl[0..ln], next[0..nn], seed, out);
+            let want = token_cases.append_answer(i);
+            if want == 0 {
+                test.assert(got > 0);
+                test.assert(same_hex(out[0..got], token_cases.append_token_hex(i)));
+                let root = alloc_slice[r](32, byte_of(0));
+                unhex(token_cases.root_hex(), root);
+                test.assert(token.chain_ok(out[0..got], root));
+            } else {
+                test.assert_eq(got, want);
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn test_a_block_needs_room() -> [] int {
+    region r {
+        let lh = token_cases.append_payload_hex(0);
+        let pl = alloc_slice[r](len(lh) / 2 + 1, byte_of(0));
+        let ln = unhex(lh, pl);
+        let next = alloc_slice[r](32, byte_of(0));
+        unhex(token_cases.append_next_hex(0), next);
+        let seed = alloc_slice[r](32, byte_of(0));
+        unhex(token_cases.append_seed_hex(0), seed);
+        let need = 4 + ln + 96;
+        let short = alloc_slice[r](need - 1, byte_of(0));
+        test.assert_eq(token.append(pl[0..0], pl[0..ln], next, seed, short), 0 - 4);
+        let room = alloc_slice[r](need, byte_of(0));
+        test.assert_eq(token.append(pl[0..0], pl[0..ln], next, seed, room), need);
+        test.assert(same_hex(room, token_cases.append_token_hex(0)));
+    }
+    return 0;
+}
+
+fn test_a_payload() -> [] int {
+    var i = 0;
+    while i < token_cases.n_payloads() {
+        region r {
+            let principal = alloc_slice[r](32, byte_of(0));
+            test.assert_eq(unhex(token_cases.payload_principal_hex(i), principal), 32);
+            let sh = token_cases.payload_scope_hex(i);
+            let scope = alloc_slice[r](len(sh) / 2 + 1, byte_of(0));
+            let sn = unhex(sh, scope);
+            let eh = token_cases.payload_effects_hex(i);
+            let effects = alloc_slice[r](len(eh) / 2 + 1, byte_of(0));
+            let en = unhex(eh, effects);
+            let out = alloc_slice[r](sn + en + 100, byte_of(0));
+            let n = token.payload(principal, scope[0..sn], effects[0..en], token_cases.payload_effects_count(i), token_cases.payload_expiry_hi(i), token_cases.payload_expiry_lo(i), out);
+            test.assert(n > 0);
+            test.assert(same_hex(out[0..n], token_cases.payload_hex(i)));
+            let small = alloc_slice[r](n - 1, byte_of(0));
+            test.assert_eq(token.payload(principal, scope[0..sn], effects[0..en], token_cases.payload_effects_count(i), token_cases.payload_expiry_hi(i), token_cases.payload_expiry_lo(i), small), 0 - 1);
+            test.assert_eq(token.payload(principal[0..31], scope[0..sn], effects[0..en], 0, 0, 0, out), 0 - 1);
+        }
+        i = i + 1;
+    }
+    return 0;
+}

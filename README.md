@@ -10,9 +10,10 @@ an agent with one. Both read the format from here, so neither depends on the oth
   token revokes what was attenuated from it), what a block can deny, and which effect kinds belong to which program.
 - **The code**: [`src/token.cho`](src/token.cho), module `token`, using only `std`. A program decodes a token with
   its own range of kinds, `token.decode(tk, lo, hi)`, then asks `chain_ok`, `expired`, `principal_denied`,
-  `scope_denied` and `effect_denied`.
+  `scope_denied` and `effect_denied`. A holder makes a block with `payload` and `append`: the token one block longer,
+  signed with its seed, refused if the seed is not the last block's key or the block is wider than one before it.
 - **The tests**: tokens signed by Python's `cryptography`, which shares nothing with the code, each verdict written by
-  hand ([`tools/gen_cases.py`](tools/gen_cases.py)). Each of the 41 mutants of `src/token.cho` makes a test fail.
+  hand ([`tools/gen_cases.py`](tools/gen_cases.py)). Each of the 57 mutants of `src/token.cho` makes a test fail.
 - **Why it is its own package**: [`docs/design.md`](docs/design.md).
 
 ## Using it
