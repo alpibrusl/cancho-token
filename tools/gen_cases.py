@@ -166,6 +166,56 @@ NAMES = [(0, 0, ZERO), (q_principal, 0, P), (q_two_names, 1, P), (q_same_name, 0
 def effects_bytes(effects): return b"".join(bytes([k]) + b16(t) for k, t in effects)
 
 
+# ---- making a block (docs/design.md, decision 6). The expected token is the one Python signs from the same inputs (Ed25519
+# is deterministic); every refusal is written by hand: -1 not well formed, -2 not the last key's seed, -3 wider, -4 short.
+SEEDS = {"root": ROOT, "a": A, "b": B, "c": C}
+
+
+def seed(name): return hashlib.sha256(b"cancho-token test key: " + name.encode()).digest()
+
+
+APPENDS = []  # (label, prefix bytes, payload, next key, signer, answer, expected token or b"")
+
+
+def app(label, prefix, pl, nxt, signer, answer):
+    want = b""
+    if answer == 0:
+        before = TOKENS[prefix][6] if prefix is not None else []
+        want = enc(before + [block(pl, nxt, SEEDS[signer][0])])
+    pre = TOKENS[prefix][1] if isinstance(prefix, int) else (prefix or b"")
+    APPENDS.append((label, pre, pl, nxt, signer, answer, want))
+
+
+LEND = ((16, b"WORK/*"), (17, b"WORK/OUT/*"))
+app("a first block, by the root", None, payload(effects=LEND), A[1], "root", 0)
+app("a block on one block, by its last key", 0, payload(effects=((0, b"orders.*"),)), B[1], "a", 0)
+app("a block as wide as the one before", q_effects, payload(effects=((1, b"orders.*"),)), C[1], "b", 0)
+app("a narrower target", q_effects, payload(effects=((1, b"orders.a"),)), C[1], "b", 0)
+app("no effects at all", q_effects, payload(effects=()), C[1], "b", 0)
+app("a principal, a scope and an expiry", 0, payload(principal=P, scope=b"main", expiry=5 * 2 ** 32 + 10), B[1], "a", 0)
+app("a wider target", q_effects, payload(effects=((1, b"*"),)), C[1], "b", -3)
+app("a kind the block before lacks", q_effects, payload(effects=((0, b"orders.a"),)), C[1], "b", -3)
+app("one of two effects wider", q_effects, payload(effects=((1, b"orders.a"), (1, b"users"))), C[1], "b", -3)
+app("orders is not under orders.*", q_effects, payload(effects=((1, b"orders"),)), C[1], "b", -3)
+app("signed by a key of the chain that is not the last", q_effects, payload(effects=((1, b"orders.a"),)), C[1], "a", -2)
+app("signed by the root on a token", 0, payload(), B[1], "root", -2)
+app("effects out of order", None, payload(effects=((1, b"x"), (0, b"y"))), A[1], "root", -1)
+app("the same effect twice", None, payload(effects=((0, b"x"), (0, b"x"))), A[1], "root", -1)
+_pl = bytearray(payload())
+_pl[32:34] = u16(200)
+app("a scope longer than the payload", None, bytes(_pl), A[1], "root", -1)
+app("a payload with a byte too many", None, payload() + b"\0", A[1], "root", -1)
+app("a prefix that does not decode", TOKENS[0][1] + b"\0", payload(), B[1], "a", -1)
+app("a prefix that counts more blocks than it has", u32(3) + TOKENS[0][1][4:], payload(), B[1], "a", -1)
+app("a next key that is not 32 bytes", None, payload(), A[1][:31], "root", -1)
+
+PAYLOADS = [  # (principal, scope, effects, expiry): the payload Python writes is the expected one
+    (ZERO, b"*", ((0, b"*"),), NONE),
+    (P, b"agent-7/*", LEND, 5 * 2 ** 32 + 10),
+    (ZERO, b"", (), 0),
+]
+
+
 def cstr(b):
     return '"' + b.hex() + '"'
 
@@ -220,6 +270,22 @@ def emit():
     table("name_token", "int", [str(n[0]) for n in NAMES])
     table("name_answer", "int", [str(n[1]) for n in NAMES])
     table("name_hex", S, [cstr(n[2]) for n in NAMES])
+    count("n_appends", len(APPENDS))
+    table("append_label", S, ['"%s"' % a[0] for a in APPENDS])
+    table("append_prefix_hex", S, [cstr(a[1]) for a in APPENDS])
+    table("append_payload_hex", S, [cstr(a[2]) for a in APPENDS])
+    table("append_next_hex", S, [cstr(a[3]) for a in APPENDS])
+    table("append_seed_hex", S, [cstr(seed(a[4])) for a in APPENDS])
+    table("append_answer", "int", [str(a[5]) for a in APPENDS])
+    table("append_token_hex", S, [cstr(a[6]) for a in APPENDS])
+    count("n_payloads", len(PAYLOADS))
+    table("payload_principal_hex", S, [cstr(p[0]) for p in PAYLOADS])
+    table("payload_scope_hex", S, [cstr(p[1]) for p in PAYLOADS])
+    table("payload_effects_hex", S, [cstr(effects_bytes(p[2])) for p in PAYLOADS])
+    table("payload_effects_count", "int", [str(len(p[2])) for p in PAYLOADS])
+    table("payload_expiry_hi", "int", [str(p[3] >> 32) for p in PAYLOADS])
+    table("payload_expiry_lo", "int", [str(p[3] & 0xFFFFFFFF) for p in PAYLOADS])
+    table("payload_hex", S, [cstr(payload(*p)) for p in PAYLOADS])
 
 
 emit()

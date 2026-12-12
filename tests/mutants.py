@@ -67,6 +67,23 @@ MUTANTS = [
     ("an effect's kind ignored", "if k == kind && matches(", "if matches("),
     ("an effect never denied", "if !block_permits(tk, ecount_at + 4, ne, kind, enc[q + 3..q + 3 + tl]) {", "if false {"),
     ("only a block's first effect permits", "    while i < ne && !found {", "    while i < 1 && !found {"),
+    # making a block (docs/design.md, decision 6)
+    ("a big-endian integer written backwards", "out[at + n - 1 - i] = byte_of(v >> 8 * i & 255);", "out[at + i] = byte_of(v >> 8 * i & 255);"),
+    ("a payload's scope length left out", "    at = put_be(out, at, len(scope), 2);\n", ""),
+    ("a payload's effect count off by one", "at = put_be(out, at, ne, 4);", "at = put_be(out, at, ne + 1, 4);"),
+    ("a payload's expiry halves swapped", "    at = put_be(out, at, eh, 4);\n    at = put_be(out, at, el, 4);", "    at = put_be(out, at, el, 4);\n    at = put_be(out, at, eh, 4);"),
+    ("a payload too long for out written anyway", "|| size > len(out) {", "|| size > len(out) + 1 {"),
+    ("a next key of any length", "if len(next_key) != 32 || len(seed) != 32 {", "if len(seed) != 32 {"),
+    ("a prefix not decoded", "        if !decode(tk, 0, 255) {\n            return 0 - 1;\n        }\n        n = blocks(tk);", "        n = blocks(tk);"),
+    ("the count not raised", "var at = put_be(out, 0, n + 1, 4);", "var at = put_be(out, 0, n, 4);"),
+    ("the earlier blocks left out", "        at = put(out, at, tk[4..len(tk)]);\n", ""),
+    ("room not checked", "    if size > len(out) {\n        return 0 - 4;", "    if false {\n        return 0 - 4;"),
+    ("any seed may append", "            if !bytes.equal(pk, tk[last..last + 32]) {", "            if false {"),
+    ("the signature leaves out next_key", "            put(msg, m, next_key);\n", ""),
+    ("the signature's domain differs", 'var m = put(msg, 0, "cancho-db/token-block/v1");\n            m = m + 1;\n            m = put(msg, m, payload);', 'var m = put(msg, 0, "cancho-db/token-block/v2");\n            m = m + 1;\n            m = put(msg, m, payload);'),
+    ("the new token not decoded", "    if !decode(out[0..size], 0, 255) {\n        return 0 - 1;\n    }\n    if n > 0 {", "    if n > 0 {"),
+    ("a wider block let through", "        if effect_denied(tk, out[0..size], counted + 4, be(out, counted, 4)) {", "        if false {"),
+    ("only the new block's first effect compared", "        if effect_denied(tk, out[0..size], counted + 4, be(out, counted, 4)) {", "        if effect_denied(tk, out[0..size], counted + 4, 1) {"),
 ]
 
 

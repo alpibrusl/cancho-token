@@ -393,3 +393,99 @@ pub fn principal_of[&t, &o](tk: &t [byte], out: &!o [byte]) -> [] int {
     }
     return 0;
 }
+
+// Making a block (docs/design.md, decision 6).
+
+// Writes the `n`-byte big-endian `v` at `at`; answers the offset after it.
+fn put_be[&o](out: &!o [byte], at: int, v: int, n: int) -> [] int {
+    var i = 0;
+    while i < n {
+        out[at + n - 1 - i] = byte_of(v >> 8 * i & 255);
+        i = i + 1;
+    }
+    return at + n;
+}
+
+// A block's payload (§1) into `out`: `principal` (32 bytes, all zeros for any), the `scope` pattern, `ne` effects encoded
+// as a token's (`kind`, u16 length, target), and the expiry as the u32 halves `eh:el` (both 4294967295 for none). Its
+// length, or -1 if a part is not the right size or `out` is too short. Whether the effects are in order is `append`'s.
+pub fn payload[&p, &s, &e, &o](principal: &p [byte], scope: &s [byte], effects: &e [byte], ne: int, eh: int, el: int, out: &!o [byte]) -> [] int {
+    let size = 32 + 2 + len(scope) + 4 + len(effects) + 8;
+    if len(principal) != 32 || len(scope) > 65535 || ne < 0 || eh < 0 || eh > 4294967295 || el < 0 || el > 4294967295 || size > len(out) {
+        return 0 - 1;
+    }
+    var at = put(out, 0, principal);
+    at = put_be(out, at, len(scope), 2);
+    at = put(out, at, scope);
+    at = put_be(out, at, ne, 4);
+    at = put(out, at, effects);
+    at = put_be(out, at, eh, 4);
+    at = put_be(out, at, el, 4);
+    return at;
+}
+
+// The token `tk` with one block more, `payload` then `next_key`, signed by `seed` (32 bytes) over
+// "cancho-db/token-block/v1", 0, payload, next_key (§1), into `out`. With `tk` empty, a token of that one block: its
+// signer is the root. Its length; -1 when `tk`, the payload or a key is not well formed; -2 when `seed` is not the key
+// of `tk`'s last block; -3 when an effect of the new block is not permitted by some block before it; -4 when `out` is
+// too short. `out` holds a token only when the answer is a length.
+pub fn append[&t, &p, &k, &s, &o](tk: &t [byte], payload: &p [byte], next_key: &k [byte], seed: &s [byte], out: &!o [byte]) -> [] int {
+    if len(next_key) != 32 || len(seed) != 32 {
+        return 0 - 1;
+    }
+    var n = 0;
+    var body = 0;
+    if len(tk) > 0 {
+        if !decode(tk, 0, 255) {
+            return 0 - 1;
+        }
+        n = blocks(tk);
+        body = len(tk) - 4;
+    }
+    let size = 4 + body + len(payload) + 32 + 64;
+    if size > len(out) {
+        return 0 - 4;
+    }
+    var at = put_be(out, 0, n + 1, 4);
+    if n > 0 {
+        at = put(out, at, tk[4..len(tk)]);
+    }
+    let start = at;
+    at = put(out, at, payload);
+    at = put(out, at, next_key);
+    var answer = size;
+    region r {
+        let pk = alloc_slice[r](32, byte_of(0));
+        ed25519.public_key_from_seed(seed, pk);
+        if n > 0 {
+            let last = last_next_key(tk);
+            if !bytes.equal(pk, tk[last..last + 32]) {
+                answer = 0 - 2;
+            }
+        }
+        if answer > 0 {
+            let msg = alloc_slice[r](25 + len(payload) + 32, byte_of(0));
+            var m = put(msg, 0, "cancho-db/token-block/v1");
+            m = m + 1;
+            m = put(msg, m, payload);
+            put(msg, m, next_key);
+            let sig = alloc_slice[r](64, byte_of(0));
+            ed25519.sign_with_public(seed, pk, msg, sig);
+            put(out, at, sig);
+        }
+    }
+    if answer < 0 {
+        return answer;
+    }
+    // one token, ending where its lengths say: so the payload does too
+    if !decode(out[0..size], 0, 255) {
+        return 0 - 1;
+    }
+    if n > 0 {
+        let counted = start + 34 + be(out, start + 32, 2);
+        if effect_denied(tk, out[0..size], counted + 4, be(out, counted, 4)) {
+            return 0 - 3;
+        }
+    }
+    return size;
+}
