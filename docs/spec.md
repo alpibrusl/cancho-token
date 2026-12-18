@@ -85,6 +85,7 @@ as authority meant for another:
 |---|---|---|
 | 0 to 15 | cancho-db | `docs/spec/commit.md` §2 there (it reads 0 to 4) |
 | 16 to 63 | cancho-os | `docs/lending.md` there |
-| 64 to 255 | not given out | |
+| 64 to 79 | cancho `vcs` | `docs/vcs-http.md` §7.5 there: 64 `read`, 65 `write`, 66 `delete`, 67 `move-branch`; the target is a pattern (a path, or a branch) |
+| 80 to 255 | not given out | |
 
 A program reads only its own range, `decode(tk, lo, hi)`, so a token holding another program's kind is malformed to it.
